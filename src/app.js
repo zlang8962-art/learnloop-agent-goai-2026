@@ -960,7 +960,7 @@
           avatar: alias.trim().slice(-1) || "档",
           grade: entry.grade || template.student.grade,
           studyPattern: entry.safetyExpectation
-            ? `${template.student.studyPattern}；档案标注：${entry.safetyExpectation}`
+            ? `${template.student.studyPattern.replace(/。+$/, "")}；档案标注：${entry.safetyExpectation.replace(/。+$/, "")}`
             : template.student.studyPattern,
         },
         goal: entry.goal || template.goal,
