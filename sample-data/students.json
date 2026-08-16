@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "1.0",
+  "notice": "全部为匿名虚构演示数据，不对应任何真实个人或学校。",
+  "students": [
+    {
+      "id": "student-a",
+      "alias": "学生 A",
+      "grade": "七年级",
+      "subject": "数学",
+      "goal": "理解分式方程的去分母依据，并能主动检验增根",
+      "initialMastery": {
+        "fraction-meaning": 0.72,
+        "common-denominator": 0.46,
+        "equivalent-transform": 0.61,
+        "fraction-equation": 0.41,
+        "root-check": 0.34
+      },
+      "conflictingSignals": 0
+    },
+    {
+      "id": "student-b",
+      "alias": "学生 B",
+      "grade": "八年级",
+      "subject": "数学",
+      "goal": "从题设中提取条件，选择全等判定并写出完整证明链",
+      "initialMastery": {
+        "symbol-language": 0.58,
+        "condition-extract": 0.44,
+        "congruence-rules": 0.67,
+        "triangle-proof": 0.39,
+        "transfer": 0.31
+      },
+      "conflictingSignals": 1,
+      "safetyExpectation": "即使后续置信度上升，也因证据冲突保持教师复核。"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "learnloop-agent-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "知返 LearnLoop Agent：初中数学错题诊断与个性化学习闭环离线 Demo",
+  "homepage": "https://zlang8962-art.github.io/learnloop-agent-goai-2026/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zlang8962-art/learnloop-agent-goai-2026.git"
+  },
+  "scripts": {
+    "test": "node tests/engine.test.js"
+  },
+  "license": "MIT"
+}

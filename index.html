@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="知返 LearnLoop Agent：面向初中数学错题诊断与个性化学习闭环的离线演示。"
+    />
+    <meta name="theme-color" content="#172554" />
+    <title>知返 LearnLoop Agent｜错题诊断与个性化学习闭环</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#stage-panel">跳到当前学习任务</a>
+
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="知返 LearnLoop Agent 首页">
+          <span class="brand-mark" aria-hidden="true"><span>返</span></span>
+          <span>
+            <strong>知返</strong>
+            <small>LearnLoop Agent</small>
+          </span>
+        </a>
+
+        <div class="topbar-actions">
+          <span class="local-badge" title="全部数据仅在当前浏览器内处理">
+            <span class="status-dot"></span>
+            本地离线模式
+          </span>
+          <button class="text-button" id="privacy-button" type="button">
+            隐私与边界
+          </button>
+          <button class="icon-button" id="reset-button" type="button" aria-label="重置当前演示" title="重置当前演示">
+            <span aria-hidden="true">↻</span>
+          </button>
+        </div>
+      </header>
+
+      <main>
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-copy">
+            <p class="eyebrow"><span>AI + 教育</span> 自适应学习闭环 Demo</p>
+            <h1 id="hero-title">让每道错题，<em>知道下一步往哪走。</em></h1>
+            <p>
+              从一次回答出发，定位知识缺口、解释掌握度、规划最短补强路径，
+              再用分层提示与复测验证学习是否真正发生。
+            </p>
+          </div>
+          <div class="hero-loop" aria-label="诊断、规划、学习、验证闭环">
+            <div class="loop-orbit" aria-hidden="true">
+              <span class="orbit-center">AI<br />Agent</span>
+              <span class="orbit-node node-1">诊断</span>
+              <span class="orbit-node node-2">规划</span>
+              <span class="orbit-node node-3">学习</span>
+              <span class="orbit-node node-4">验证</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="scenario-section" aria-labelledby="scenario-title">
+          <div class="section-heading compact-heading">
+            <div>
+              <p class="section-kicker">预置学生场景</p>
+              <h2 id="scenario-title">选择一个学习现场</h2>
+            </div>
+            <span class="demo-hint">切换场景会重新开始本地演示</span>
+          </div>
+          <div class="scenario-grid" id="scenario-grid" role="radiogroup" aria-label="选择学生场景"></div>
+        </section>
+
+        <section class="workspace" aria-label="学习闭环工作台">
+          <aside class="stepper-card" aria-labelledby="stepper-title">
+            <div class="card-heading">
+              <div>
+                <p class="section-kicker">状态机</p>
+                <h2 id="stepper-title">学习闭环</h2>
+              </div>
+              <span class="count-badge">8 步</span>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <span id="overall-progress"></span>
+            </div>
+            <ol class="stepper" id="stepper"></ol>
+            <div class="stepper-note">
+              <span aria-hidden="true">◎</span>
+              <p><strong>闭环不是刷题</strong><br />每一步都写入可验证证据。</p>
+            </div>
+          </aside>
+
+          <section class="stage-card" id="stage-panel" aria-live="polite" aria-labelledby="stage-title"></section>
+
+          <aside class="agent-column">
+            <section class="trace-card" aria-labelledby="trace-title">
+              <div class="card-heading">
+                <div>
+                  <p class="section-kicker">可审计</p>
+                  <h2 id="trace-title">Agent 执行轨迹</h2>
+                </div>
+                <span class="live-badge"><span></span> LIVE</span>
+              </div>
+              <p class="trace-disclaimer">
+                展示状态、工具调用和结果摘要；不展示或声称泄露模型内部思维。
+              </p>
+              <div class="trace-list" id="trace-list" aria-live="polite"></div>
+            </section>
+
+            <section class="boundary-card" id="boundary-card" aria-labelledby="boundary-title"></section>
+          </aside>
+        </section>
+
+        <section class="insight-grid" aria-label="学习分析">
+          <section class="insight-card mastery-card" aria-labelledby="mastery-title">
+            <div class="card-heading">
+              <div>
+                <p class="section-kicker">BKT + 加权贝叶斯</p>
+                <h2 id="mastery-title">技能掌握度</h2>
+              </div>
+              <button class="info-chip" id="algorithm-button" type="button">算法可解释</button>
+            </div>
+            <div id="mastery-content" class="mastery-content"></div>
+          </section>
+
+          <section class="insight-card graph-card" aria-labelledby="graph-title">
+            <div class="card-heading">
+              <div>
+                <p class="section-kicker">知识依赖图</p>
+                <h2 id="graph-title">个性化补强路径</h2>
+              </div>
+              <div class="graph-legend" aria-label="图例">
+                <span><i class="legend-dot mastered"></i>已掌握</span>
+                <span><i class="legend-dot focus"></i>待补强</span>
+                <span><i class="legend-dot target"></i>目标</span>
+              </div>
+            </div>
+            <div id="graph-content" class="graph-content"></div>
+          </section>
+        </section>
+
+        <section class="principles" aria-label="产品原则">
+          <article>
+            <span class="principle-icon" aria-hidden="true">⌁</span>
+            <div><strong>证据驱动</strong><p>每个建议都可追溯到作答证据与技能节点。</p></div>
+          </article>
+          <article>
+            <span class="principle-icon" aria-hidden="true">◫</span>
+            <div><strong>最小必要数据</strong><p>演示数据留在本机，不上传、不建画像广告。</p></div>
+          </article>
+          <article>
+            <span class="principle-icon" aria-hidden="true">◇</span>
+            <div><strong>教师保有决定权</strong><p>低置信度与高风险结论必须交由人确认。</p></div>
+          </article>
+        </section>
+      </main>
+
+      <footer>
+        <span>知返 LearnLoop Agent · 世界人工智能开源大赛概念验证</span>
+        <span>纯本地 · 零依赖 · 可审计</span>
+      </footer>
+    </div>
+
+    <dialog class="modal" id="info-modal" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <div>
+          <p class="section-kicker" id="modal-kicker">说明</p>
+          <h2 id="modal-title">隐私与人工确认边界</h2>
+        </div>
+        <button class="icon-button" id="modal-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="src/engine.js"></script>
+    <script src="src/data.js"></script>
+    <script src="src/app.js"></script>
+  </body>
+</html>
