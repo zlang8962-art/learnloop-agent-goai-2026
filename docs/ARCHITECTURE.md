@@ -16,8 +16,11 @@ index.html + styles.css
         │
         ▼
 src/app.js ── 8 状态学习闭环 / UI / 执行轨迹 / 本地导出
+        │         │─ 变式题池随机抽取（diagnosisPools / adaptivePool / retestPools）
+        │         │─ 本地 JSON 学习档案导入（FileReader，仅页面内存）
+        │         │─ 会话归档 sessionArchive → 教师视图聚合
         │
-        ├── src/data.js ── 内置匿名场景（不通过 fetch 读取）
+        ├── src/data.js ── 内置匿名场景与变式题池（不通过 fetch 读取）
         │
         ▼
 src/engine.js
@@ -29,6 +32,8 @@ src/engine.js
 ```
 
 `engine.js` 采用 UMD 形式：浏览器通过全局变量使用，Node 测试通过 `require()` 使用。这样既避免 `file://` 下 ES Module 的限制，也不需要构建工具。
+
+v2 的升级全部发生在 UI/状态层（`app.js`、`data.js`），算法内核 `engine.js` 未改动，原有自动化测试对内核仍然有效。
 
 ## 3. 有限状态机
 
@@ -44,6 +49,35 @@ src/engine.js
 | 结果报告 | 全部证据 | 汇总并安全检查 | JSON 报告、下一步 |
 
 界面不允许任意跳步，确保报告中的每项结论都有上游证据。
+
+### 3.1 v2：变式题池与选题
+
+每个场景将固定题目替换为题池结构：`diagnosisPools`（3 池 × 2 变式）、`adaptivePool`（1 池 × 2 变式）、`retestPools`（2 池 × 2 变式）。会话初始化时 `buildSessionQuestions()` 从每个池随机抽取一题，保持"3 诊断 / 1 自适应 / 2 复测"的证据结构不变：
+
+- 同一知识点用不同表述呈现，降低"背题面"造成的假掌握；
+- 重置或重开会话会重新抽取，便于演示随机性；
+- 诊断/复测仍按模板固定的技能覆盖顺序（池顺序），不因抽取改变证据覆盖面。
+
+### 3.2 v2：本地档案导入
+
+导入流程在 `importStudentProfiles()` 中完成：
+
+1. `FileReader` 读取用户选择的 JSON（匿名档案，格式见 `sample-data/students.json`）；
+2. `findBestTemplate()` 按技能 ID 与内置场景求交集，重叠 ≥ 4 个节点即采用该模板；
+3. 克隆模板场景：档案的 `initialMastery` 覆盖各技能 `prior`，`conflictingSignals`、`safetyExpectation` 一并带入，题目池复用模板；
+4. 追加到运行时场景列表 `runtimeScenarios`，即可像内置场景一样走完整闭环。
+
+导入的场景仅存在于页面内存；刷新即消失，不写任何存储、不发起网络请求。重复导入同一学生 ID 会被跳过。
+
+### 3.3 v2：会话归档与教师视图
+
+每完成一个闭环，`finalizeReport()` 向 `sessionArchive` 追加一份摘要（别名、前后掌握度、置信度、是否需复核、复测结果等）。教师视图据此聚合：
+
+- **共性薄弱点**：跨会话按技能求更新后掌握度均值，取最低 3 项；
+- **复核队列**：`requiresHuman` 的会话清单及原因（置信度低或证据冲突）；
+- **干预建议**：规则模板生成（微课时长、变式题量、复测安排），明确标注"仅供参考，最终由教师决定"。
+
+归档同样仅存于页面内存；它的定位是演示"Agent 辅助班级决策"的形态，不是生产级班级分析系统。
 
 ## 4. 掌握度算法
 
@@ -94,6 +128,7 @@ P(K after learning) = posterior + (1 - posterior) × learn
 
 - `data.js` 与 `sample-data/` 均为匿名虚构数据；
 - 运行期状态只存在 JavaScript 内存，不使用 cookie、LocalStorage 或 IndexedDB；
+- v2 的档案导入通过 `FileReader` 在浏览器本地读取，文件内容只进入页面内存，不发起网络请求，刷新即清空；
 - 没有远程字体、埋点、API、CDN、网络请求或账号系统；
 - 导出通过 `Blob` 和对象 URL 在浏览器本地完成；
 - 页面刷新后状态清空。

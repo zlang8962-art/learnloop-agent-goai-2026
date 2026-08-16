@@ -10,6 +10,11 @@
     return;
   }
 
+  // 运行时场景列表：内置场景 + 通过本地档案导入追加的场景，仅存在于页面内存。
+  const runtimeScenarios = scenarios.slice();
+  // 已完成闭环的会话摘要，供教师视图聚合；刷新页面即清空，不写入任何存储。
+  const sessionArchive = [];
+
   const STEPS = [
     { id: "goal", label: "理解目标", caption: "读取学习情境" },
     { id: "diagnosis", label: "诊断答题", caption: "收集最小证据" },
@@ -39,16 +44,42 @@
     modalBody: document.querySelector("#modal-body"),
     modalClose: document.querySelector("#modal-close"),
     toast: document.querySelector("#toast"),
+    teacher: document.querySelector("#teacher-content"),
+    importButton: document.querySelector("#import-button"),
+    importInput: document.querySelector("#import-input"),
   };
 
   let toastTimer = null;
   let state = createInitialState(0);
 
+  /** 从每个变式题池中随机抽取一题，保持 3 诊断 / 1 自适应 / 2 复测 的题量不变。 */
+  function pickFromPool(pool) {
+    if (!Array.isArray(pool) || pool.length === 0) return null;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function buildSessionQuestions(scenario) {
+    const diagnosis = (scenario.diagnosisPools || [])
+      .map(pickFromPool)
+      .filter(Boolean);
+    const retest = (scenario.retestPools || [])
+      .map(pickFromPool)
+      .filter(Boolean);
+    const adaptive = pickFromPool(scenario.adaptivePool) || null;
+    return {
+      diagnosis: diagnosis.length === 3 ? diagnosis : scenario.diagnosisQuestions || diagnosis,
+      retest: retest.length === 2 ? retest : scenario.retestQuestions || retest,
+      adaptive: adaptive || scenario.adaptiveTask || null,
+      fromPool: Boolean(scenario.diagnosisPools && scenario.adaptivePool && scenario.retestPools),
+    };
+  }
+
   function createInitialState(scenarioIndex) {
-    const scenario = scenarios[scenarioIndex];
+    const scenario = runtimeScenarios[scenarioIndex];
     return {
       scenarioIndex,
       scenario,
+      active: buildSessionQuestions(scenario),
       stageIndex: 0,
       diagnosisIndex: 0,
       diagnosisSelections: {},
@@ -149,10 +180,11 @@
     renderBoundary();
     renderMastery();
     renderGraph();
+    renderTeacher();
   }
 
   function renderScenarios() {
-    dom.scenarioGrid.innerHTML = scenarios
+    dom.scenarioGrid.innerHTML = runtimeScenarios
       .map((scenario, index) => {
         const active = index === state.scenarioIndex;
         return `
@@ -166,7 +198,7 @@
           >
             <span class="student-avatar" aria-hidden="true">${escapeHtml(scenario.student.avatar)}</span>
             <span>
-              <strong>${escapeHtml(scenario.student.name)} · ${escapeHtml(scenario.student.grade)}</strong>
+              <strong>${escapeHtml(scenario.student.name)} · ${escapeHtml(scenario.student.grade)}${scenario.imported ? '<em class="imported-tag">本地导入</em>' : ""}</strong>
               <small>${escapeHtml(scenario.goalShort)}</small>
             </span>
             <span>
@@ -272,21 +304,21 @@
   }
 
   function renderDiagnosisStage() {
-    const scenario = state.scenario;
-    const question = scenario.diagnosisQuestions[state.diagnosisIndex];
+    const questions = state.active.diagnosis;
+    const question = questions[state.diagnosisIndex];
     const selected = state.diagnosisSelections[question.id];
     return `
-      ${stageHeader("用少量问题定位“卡在哪里”", "诊断题覆盖目标技能及其关键前置，不以一次答错给学生贴标签。", `第 ${state.diagnosisIndex + 1}/${scenario.diagnosisQuestions.length} 题`)}
-      ${renderQuestionProgress(scenario.diagnosisQuestions.length, state.diagnosisIndex, state.diagnosisResults.length)}
+      ${stageHeader("用少量问题定位“卡在哪里”", "诊断题覆盖目标技能及其关键前置，不以一次答错给学生贴标签。", `第 ${state.diagnosisIndex + 1}/${questions.length} 题`)}
+      ${renderQuestionProgress(questions.length, state.diagnosisIndex, state.diagnosisResults.length)}
       <div class="question-card">
         <div class="question-label"><span>DIAGNOSTIC EVIDENCE</span><span>${escapeHtml(skillLabel(question.skillId))}</span></div>
         <h3>${escapeHtml(question.prompt)}</h3>
         ${renderChoices(question, selected, "diagnosis-choice")}
       </div>
       <div class="stage-actions">
-        <span class="support-text">可随时重置；当前选择只保存在页面内存中</span>
+        <span class="support-text">题目从变式题池随机抽取；当前选择只保存在页面内存中</span>
         <button class="primary-button" type="button" data-action="submit-diagnosis" ${selected === undefined ? "disabled" : ""}>
-          ${state.diagnosisIndex === scenario.diagnosisQuestions.length - 1 ? "完成诊断并估计掌握度" : "记录证据，下一题"} <span aria-hidden="true">→</span>
+          ${state.diagnosisIndex === questions.length - 1 ? "完成诊断并估计掌握度" : "记录证据，下一题"} <span aria-hidden="true">→</span>
         </button>
       </div>`;
   }
@@ -333,7 +365,7 @@
   }
 
   function renderTaskStage() {
-    const task = state.scenario.adaptiveTask;
+    const task = state.active.adaptive;
     const selected = state.adaptiveSelection;
     return `
       ${stageHeader("给出“刚好够难”的下一题", "任务紧贴本轮首要缺口；答错时先给方向提示，不直接暴露完整答案。", `第 ${state.adaptiveAttempts.length + 1} 次尝试`)}
@@ -349,7 +381,7 @@
   }
 
   function renderHintStage() {
-    const task = state.scenario.adaptiveTask;
+    const task = state.active.adaptive;
     const solved = state.adaptiveCorrect === true;
     const fullHint = state.hintLevel >= task.hints.length;
     const headline = solved ? "先确认策略，再逐层揭示帮助" : "只给当前真正需要的帮助";
@@ -381,7 +413,7 @@
   }
 
   function renderRetestStage() {
-    const questions = state.scenario.retestQuestions;
+    const questions = state.active.retest;
     const question = questions[state.retestIndex];
     const selected = state.retestSelections[question.id];
     return `
@@ -398,6 +430,40 @@
           ${state.retestIndex === questions.length - 1 ? "生成本轮结果报告" : "记录结果，下一题"} <span aria-hidden="true">→</span>
         </button>
       </div>`;
+  }
+
+  function renderMasteryRing(before, after) {
+    const circumferenceOuter = 2 * Math.PI * 46;
+    const circumferenceInner = 2 * Math.PI * 37;
+    const outer = (Engine.clamp(before) * circumferenceOuter).toFixed(1);
+    const inner = (Engine.clamp(after) * circumferenceInner).toFixed(1);
+    return `
+      <svg class="mastery-ring" viewBox="0 0 110 110" role="img" aria-label="目标技能掌握度从 ${percent(before)} 变为 ${percent(after)}">
+        <circle class="ring-track" cx="55" cy="55" r="46"></circle>
+        <circle class="ring-before" cx="55" cy="55" r="46" stroke-dasharray="${outer} ${circumferenceOuter.toFixed(1)}"></circle>
+        <circle class="ring-track inner" cx="55" cy="55" r="37"></circle>
+        <circle class="ring-after" cx="55" cy="55" r="37" stroke-dasharray="${inner} ${circumferenceInner.toFixed(1)}"></circle>
+        <text x="55" y="52" class="ring-value">${percent(after)}</text>
+        <text x="55" y="66" class="ring-caption">当前 · 外环 ${percent(before)}</text>
+      </svg>`;
+  }
+
+  function renderCompareList() {
+    return state.scenario.skillNodes.map((skill) => {
+      const before = state.report.masteryBefore[skill.id] ?? skill.prior;
+      const after = state.report.masteryAfter[skill.id] ?? before;
+      const gain = after - before;
+      const isTarget = skill.id === state.scenario.targetId;
+      return `
+        <div class="compare-row ${isTarget ? "target" : ""}">
+          <span class="compare-label">${escapeHtml(skill.label)}${isTarget ? "<em>目标</em>" : ""}</span>
+          <span class="compare-bars" aria-hidden="true">
+            <span class="compare-bar before"><i style="width:${percent(before)}"></i></span>
+            <span class="compare-bar after"><i style="width:${percent(after)}"></i></span>
+          </span>
+          <span class="compare-value">${percent(before)} → ${percent(after)}<b class="${gain >= 0 ? "" : "negative"}">${gain >= 0 ? "+" : ""}${Math.round(gain * 100)}pt</b></span>
+        </div>`;
+    }).join("");
   }
 
   function renderReportStage() {
@@ -418,6 +484,14 @@
         <div class="report-box"><span>迁移复测</span><strong>${correctRetest}/${state.retestResults.length} 题正确</strong></div>
         <div class="report-box"><span>提示使用</span><strong>${state.hintLevel === 0 ? "独立完成，未调用提示" : `调用到 L${state.hintLevel}，已降低证据权重`}</strong></div>
         <div class="report-box"><span>自动化边界</span><strong>${escapeHtml(safetyLabel)}</strong></div>
+      </div>
+      <div class="compare-panel">
+        <div class="compare-ring">${renderMasteryRing(before, after)}</div>
+        <div class="compare-main">
+          <h3>技能掌握度：更新前 → 更新后</h3>
+          <p class="compare-note">浅色为诊断前的初始估计，深色为包含本轮全部证据后的估计；环形图中内环为最新掌握度。</p>
+          <div class="compare-list">${renderCompareList()}</div>
+        </div>
       </div>
       <div class="stage-actions">
         <button class="ghost-button" type="button" data-action="restart">再演示一次</button>
@@ -507,6 +581,85 @@
     return state.scenario.skillNodes.find((skill) => skill.id === id)?.label || id;
   }
 
+  function renderTeacher() {
+    const node = dom.teacher;
+    if (!node) return;
+    const badge = document.querySelector("#teacher-count");
+    if (badge) badge.textContent = `${sessionArchive.length} 个闭环`;
+    if (sessionArchive.length === 0) {
+      node.innerHTML = `
+        <div class="teacher-empty">
+          <span aria-hidden="true">◫</span>
+          <p><strong>还没有可汇总的班级数据</strong><br />完成至少一个“诊断 → 学习 → 复测”闭环后，这里会聚合共性薄弱点、复核队列与干预建议。数据仅在当前页面内存中汇总，关闭页面即清空。</p>
+        </div>`;
+      return;
+    }
+
+    const skillStats = new Map();
+    for (const session of sessionArchive) {
+      for (const [skillId, value] of Object.entries(session.after)) {
+        const stat = skillStats.get(skillId) || { label: session.labels[skillId] || skillId, total: 0, count: 0 };
+        stat.total += value;
+        stat.count += 1;
+        skillStats.set(skillId, stat);
+      }
+    }
+    const weakList = [...skillStats.entries()]
+      .map(([skillId, stat]) => ({ skillId, label: stat.label, average: stat.total / stat.count, count: stat.count }))
+      .sort((a, b) => a.average - b.average)
+      .slice(0, 3);
+    const reviewQueue = sessionArchive.filter((session) => session.requiresHuman);
+    const incompleteRetest = sessionArchive.filter((session) => session.retestCorrect < session.retestTotal);
+
+    const advice = [];
+    if (weakList.length > 0) {
+      advice.push(`针对「${weakList[0].label}」安排 15 分钟小步微课，配合 3 道变式练习与 1 次即时复测；该技能在 ${weakList[0].count} 份已完成档案中平均掌握度仅 ${percent(weakList[0].average)}。`);
+    }
+    if (reviewQueue.length > 0) {
+      advice.push(`复核队列中有 ${reviewQueue.length} 名学生证据置信度不足或存在冲突信号，建议先人工确认作答情况，再执行后续练习推荐。`);
+    }
+    if (incompleteRetest.length > 0) {
+      advice.push(`${incompleteRetest.length} 名学生迁移复测未全部通过，下一轮建议从 L1 方向提示重新进入，而不是直接加大题量。`);
+    }
+    if (advice.length === 0) {
+      advice.push("本轮所有会话均通过迁移验证且无需人工复核，可按现有路径继续低风险练习。");
+    }
+
+    node.innerHTML = `
+      <div class="teacher-grid">
+        <div class="teacher-block">
+          <h3>共性薄弱点</h3>
+          <ul class="weak-list">
+            ${weakList.map((item, index) => `
+              <li>
+                <span class="weak-rank">${index + 1}</span>
+                <div class="weak-main">
+                  <strong>${escapeHtml(item.label)}</strong>
+                  <span class="weak-bar"><i style="width:${percent(item.average)}"></i></span>
+                </div>
+                <span class="weak-value">${percent(item.average)}<small>均分 · ${item.count} 份</small></span>
+              </li>`).join("")}
+          </ul>
+        </div>
+        <div class="teacher-block">
+          <h3>教师复核队列</h3>
+          ${reviewQueue.length === 0
+            ? '<p class="review-empty">本轮暂无待复核项，全部会话可自动推荐低风险练习。</p>'
+            : `<ul class="review-list">${reviewQueue.map((session) => `
+                <li>
+                  <strong>${escapeHtml(session.alias)} · ${escapeHtml(session.grade)}</strong>
+                  <span>${escapeHtml(session.goalShort)}</span>
+                  <small>${session.conflict ? "证据存在冲突信号，保持人工确认" : `置信度 ${percent(session.confidence)}，低于自动执行阈值`}</small>
+                </li>`).join("")}</ul>`}
+        </div>
+      </div>
+      <div class="teacher-advice">
+        <h3>干预建议 <em>由规则自动生成 · 仅供参考，最终由教师决定</em></h3>
+        <ol>${advice.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ol>
+      </div>
+      <p class="teacher-note">汇总范围：本页 ${sessionArchive.length} 个已完成闭环 · 数据不出浏览器</p>`;
+  }
+
   function beginDiagnosis() {
     addTrace("event", "学习目标已确认", state.scenario.goalShort, "goal.confirm()");
     addTrace("tool", "生成诊断探针", "选择 3 个最小覆盖问题，不读取无关信息", "assessment.selectProbes(count:3)");
@@ -514,7 +667,7 @@
   }
 
   function submitDiagnosis() {
-    const questions = state.scenario.diagnosisQuestions;
+    const questions = state.active.diagnosis;
     const question = questions[state.diagnosisIndex];
     const selected = state.diagnosisSelections[question.id];
     if (selected === undefined) return showToast("请先选择一个答案");
@@ -586,7 +739,7 @@
     addTrace(
       "tool",
       "自适应任务已匹配",
-      `目标技能：${skillLabel(state.scenario.adaptiveTask.skillId)} · 难度：最近发展区`,
+      `目标技能：${skillLabel(state.active.adaptive.skillId)} · 难度：最近发展区`,
       "task.select(zone:proximal)"
     );
     setStage(4);
@@ -600,7 +753,7 @@
   }
 
   function submitAdaptiveTask() {
-    const task = state.scenario.adaptiveTask;
+    const task = state.active.adaptive;
     if (state.adaptiveSelection === null) return showToast("请先选择一个答案");
     const correct = state.adaptiveSelection === task.answer;
     const attempt = {
@@ -656,7 +809,7 @@
   }
 
   function submitRetest() {
-    const questions = state.scenario.retestQuestions;
+    const questions = state.active.retest;
     const question = questions[state.retestIndex];
     const selected = state.retestSelections[question.id];
     if (selected === undefined) return showToast("请先选择一个答案");
@@ -730,6 +883,24 @@
       `汇总 ${state.report.evidence.length} 条证据 · ${state.safety.requiresHuman ? "标记教师复核" : "可继续低风险练习"}`,
       "report.buildLocalJSON()"
     );
+    sessionArchive.push({
+      scenarioId: state.scenario.id,
+      imported: Boolean(state.scenario.imported),
+      alias: state.scenario.student.name,
+      grade: state.scenario.student.grade,
+      goalShort: state.scenario.goalShort,
+      targetId: state.scenario.targetId,
+      targetLabel: skillLabel(state.scenario.targetId),
+      labels: Object.fromEntries(state.scenario.skillNodes.map((skill) => [skill.id, skill.label])),
+      before: { ...state.masteryBefore },
+      after: { ...state.currentMastery },
+      requiresHuman: state.safety.requiresHuman,
+      confidence: combinedConfidence,
+      conflict: state.scenario.conflictingSignals > 0,
+      retestCorrect: state.retestResults.filter((item) => item.correct).length,
+      retestTotal: state.retestResults.length,
+      hintLevel: state.hintLevel,
+    });
   }
 
   function exportReport() {
@@ -750,6 +921,91 @@
     addTrace("tool", "JSON 报告已导出", "文件仅由当前浏览器生成，未发送到服务器", "report.download(local)");
     renderTrace();
     showToast("JSON 报告已下载到浏览器默认下载位置");
+  }
+
+  function findBestTemplate(skillIds) {
+    let best = null;
+    let bestOverlap = 0;
+    for (const template of scenarios) {
+      const overlap = skillIds.filter((id) => template.skillNodes.some((node) => node.id === id)).length;
+      if (overlap > bestOverlap) {
+        bestOverlap = overlap;
+        best = template;
+      }
+    }
+    return bestOverlap >= 4 ? best : null;
+  }
+
+  function importStudentProfiles(profile) {
+    if (!profile || typeof profile !== "object" || !Array.isArray(profile.students)) {
+      showToast("档案格式不符：需要包含 students 数组（参考 sample-data/students.json）");
+      return { added: 0, firstIndex: -1 };
+    }
+    let added = 0;
+    let firstIndex = -1;
+    for (const entry of profile.students) {
+      if (!entry || typeof entry !== "object" || !entry.initialMastery) continue;
+      const template = findBestTemplate(Object.keys(entry.initialMastery));
+      if (!template) continue;
+      const scenarioId = `imported-${entry.id || String(runtimeScenarios.length)}`;
+      if (runtimeScenarios.some((item) => item.id === scenarioId)) continue;
+      const alias = entry.alias || "导入学生";
+      const scenario = {
+        ...template,
+        id: scenarioId,
+        imported: true,
+        student: {
+          ...template.student,
+          name: alias,
+          avatar: alias.trim().slice(-1) || "档",
+          grade: entry.grade || template.student.grade,
+          studyPattern: entry.safetyExpectation
+            ? `${template.student.studyPattern}；档案标注：${entry.safetyExpectation}`
+            : template.student.studyPattern,
+        },
+        goal: entry.goal || template.goal,
+        goalShort: entry.goal ? `${entry.goal.slice(0, 14)}${entry.goal.length > 14 ? "…" : ""}` : template.goalShort,
+        context: `来自本地导入的匿名学习档案（schema ${profile.schemaVersion || "1.0"}），初始掌握度取档案记录值，题目复用匹配场景的变式题池。`,
+        skillNodes: template.skillNodes.map((node) => ({
+          ...node,
+          prior: typeof entry.initialMastery[node.id] === "number" ? entry.initialMastery[node.id] : node.prior,
+        })),
+        conflictingSignals: entry.conflictingSignals || 0,
+      };
+      runtimeScenarios.push(scenario);
+      if (firstIndex === -1) firstIndex = runtimeScenarios.length - 1;
+      added += 1;
+    }
+    return { added, firstIndex };
+  }
+
+  function handleImportFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      let profile = null;
+      try {
+        profile = JSON.parse(reader.result);
+      } catch {
+        showToast("档案解析失败：文件不是合法 JSON");
+        return;
+      }
+      const { added, firstIndex } = importStudentProfiles(profile);
+      if (added === 0) {
+        showToast("没有新增档案：学生已导入过，或技能与内置场景匹配不足");
+        return;
+      }
+      if (firstIndex >= 0) switchScenario(firstIndex);
+      addTrace(
+        "event",
+        "本地学习档案已导入",
+        `新增 ${added} 个匿名学生场景，文件内容仅保留在页面内存中`,
+        "archive.importLocal(file:json)"
+      );
+      renderAll();
+      showToast(`已导入 ${added} 份匿名档案，可像内置场景一样完成闭环`);
+    };
+    reader.onerror = () => showToast("档案读取失败，请重试");
+    reader.readAsText(file, "utf-8");
   }
 
   function showModal(type) {
@@ -791,12 +1047,12 @@
     if (!(input instanceof HTMLInputElement) || input.type !== "radio") return;
     const value = Number(input.value);
     if (input.name === "diagnosis-choice") {
-      const question = state.scenario.diagnosisQuestions[state.diagnosisIndex];
+      const question = state.active.diagnosis[state.diagnosisIndex];
       state.diagnosisSelections[question.id] = value;
     } else if (input.name === "adaptive-choice") {
       state.adaptiveSelection = value;
     } else if (input.name === "retest-choice") {
-      const question = state.scenario.retestQuestions[state.retestIndex];
+      const question = state.active.retest[state.retestIndex];
       state.retestSelections[question.id] = value;
     }
     renderStage();
@@ -827,6 +1083,14 @@
   dom.reset.addEventListener("click", resetCurrent);
   dom.privacy.addEventListener("click", () => showModal("privacy"));
   dom.algorithm.addEventListener("click", () => showModal("algorithm"));
+  if (dom.importButton && dom.importInput) {
+    dom.importButton.addEventListener("click", () => dom.importInput.click());
+    dom.importInput.addEventListener("change", () => {
+      const file = dom.importInput.files && dom.importInput.files[0];
+      if (file) handleImportFile(file);
+      dom.importInput.value = "";
+    });
+  }
   dom.modalClose.addEventListener("click", () => dom.modal.close());
   dom.modal.addEventListener("click", (event) => {
     const rect = dom.modal.getBoundingClientRect();

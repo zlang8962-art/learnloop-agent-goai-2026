@@ -65,7 +65,13 @@
               <p class="section-kicker">预置学生场景</p>
               <h2 id="scenario-title">选择一个学习现场</h2>
             </div>
-            <span class="demo-hint">切换场景会重新开始本地演示</span>
+            <div class="scenario-actions">
+              <span class="demo-hint">切换场景会重新开始本地演示</span>
+              <button class="import-button" id="import-button" type="button" title="导入 sample-data/students.json 格式的匿名学习档案">
+                <span aria-hidden="true">⇧</span> 导入本地学习档案
+              </button>
+              <input type="file" id="import-input" accept=".json,application/json" hidden />
+            </div>
           </div>
           <div class="scenario-grid" id="scenario-grid" role="radiogroup" aria-label="选择学生场景"></div>
         </section>
@@ -136,6 +142,17 @@
             </div>
             <div id="graph-content" class="graph-content"></div>
           </section>
+        </section>
+
+        <section class="insight-card teacher-card" aria-labelledby="teacher-title">
+          <div class="card-heading">
+            <div>
+              <p class="section-kicker">教师视图 · 仅汇总本页已完成闭环</p>
+              <h2 id="teacher-title">班级共性洞察</h2>
+            </div>
+            <span class="count-badge" id="teacher-count">0 个闭环</span>
+          </div>
+          <div id="teacher-content" class="teacher-content"></div>
         </section>
 
         <section class="principles" aria-label="产品原则">
